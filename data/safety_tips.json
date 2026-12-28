@@ -1,0 +1,50 @@
+[
+  {
+    "title": "Never share your OTP",
+    "tip": "No bank, government office, or delivery agent will ever ask you for an OTP, UPI PIN, or CVV over a call, SMS, or WhatsApp."
+  },
+  {
+    "title": "Pause before you click urgent links",
+    "tip": "Scammers create panic with messages like 'account blocked in 24 hours'. Open the official app or website directly instead of clicking the link."
+  },
+  {
+    "title": "Double-check lookalike web addresses",
+    "tip": "Look closely at the domain name before the first slash. 'paypal-secure-login.xyz' is not 'paypal.com'."
+  },
+  {
+    "title": "Review AutoPay free trials early",
+    "tip": "Set a reminder at least 2 to 3 days before a free trial ends so you can cancel it in your app store or UPI AutoPay settings if you do not need it."
+  },
+  {
+    "title": "Check app permissions with common sense",
+    "tip": "A calculator or flashlight app has no reason to ask for your Contacts, Microphone, or SMS. Restrict unnecessary permissions to 'While using the app' or deny them."
+  },
+  {
+    "title": "Avoid shortened links from strangers",
+    "tip": "Links like bit.ly or tinyurl hide where you are going. Do not tap shortened links received from unknown numbers or unsolicited emails."
+  },
+  {
+    "title": "Use a strong, unique password",
+    "tip": "Reusing the same password across email, shopping, and banking puts every account at risk if one website suffers a data leak."
+  },
+  {
+    "title": "Turn on two-factor authentication (2FA)",
+    "tip": "Adding a second step like an authenticator app protects your email and social media even if someone guesses your password."
+  },
+  {
+    "title": "Verify prize and cashback messages",
+    "tip": "You cannot win a lottery or cashback contest you never entered. Ignore messages promising sudden money in exchange for a small fee."
+  },
+  {
+    "title": "Be cautious on public Wi-Fi",
+    "tip": "Avoid logging into banking or making UPI payments over open cafe, railway, or airport Wi-Fi networks."
+  },
+  {
+    "title": "Keep your phone and apps updated",
+    "tip": "Software updates fix security holes that attackers actively try to use. Install system and browser updates promptly."
+  },
+  {
+    "title": "Check UPI collect requests carefully",
+    "tip": "You never need to enter your UPI PIN to receive money. Entering your PIN always sends money out of your account."
+  }
+]
