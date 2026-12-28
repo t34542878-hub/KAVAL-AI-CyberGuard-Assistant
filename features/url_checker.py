@@ -74,10 +74,15 @@ def _check_brand_lookalike(hostname: str) -> str | None:
             continue
         # Brand name stuffed into a hyphenated or subdomain lookalike
         if brand in full_without_tld and registrable != brand:
-            return f"Contains brand name '{brand}' inside an unexpected domain ({host})."
+            return (
+                f"Contains brand name '{brand}' inside an unexpected domain ({host})."
+            )
         # Typo-squatting similarity (e.g. paypa1, g00gle, amaz0n)
         normalized = (
-            registrable.replace("0", "o").replace("1", "l").replace("3", "e").replace("5", "s")
+            registrable.replace("0", "o")
+            .replace("1", "l")
+            .replace("3", "e")
+            .replace("5", "s")
         )
         ratio = difflib.SequenceMatcher(None, normalized, brand).ratio()
         if ratio >= 0.8 and registrable != brand and len(registrable) >= 4:
@@ -89,7 +94,13 @@ def analyze_url_heuristics(raw_url: str) -> dict[str, Any]:
     """Run local URL safety heuristics without making any network requests."""
     normalized = normalize_url(raw_url)
     if not normalized:
-        return {"url": "", "score": 0, "risk_level": "Low", "reasons": [], "recommendation": ""}
+        return {
+            "url": "",
+            "score": 0,
+            "risk_level": "Low",
+            "reasons": [],
+            "recommendation": "",
+        }
 
     parsed = urlparse(normalized)
     hostname = (parsed.hostname or "").lower()
@@ -103,13 +114,17 @@ def analyze_url_heuristics(raw_url: str) -> dict[str, Any]:
         reasons.append("Uses unencrypted HTTP instead of HTTPS.")
     elif not had_scheme:
         score += 8
-        reasons.append("No HTTPS scheme provided; verify the link starts with https://.")
+        reasons.append(
+            "No HTTPS scheme provided; verify the link starts with https://."
+        )
 
     if _is_ip_address(hostname):
         score += 40
         reasons.append("Uses a raw IP address instead of a normal domain name.")
 
-    if hostname in URL_SHORTENERS or any(hostname.endswith(f".{s}") for s in URL_SHORTENERS):
+    if hostname in URL_SHORTENERS or any(
+        hostname.endswith(f".{s}") for s in URL_SHORTENERS
+    ):
         score += 30
         reasons.append("Uses a URL shortener that hides the true destination.")
 
@@ -125,7 +140,9 @@ def analyze_url_heuristics(raw_url: str) -> dict[str, Any]:
     subdomains = hostname.split(".")
     if len(subdomains) >= 5:
         score += 18
-        reasons.append("Unusually many subdomains, often used to hide phishing domains.")
+        reasons.append(
+            "Unusually many subdomains, often used to hide phishing domains."
+        )
 
     tld = subdomains[-1] if subdomains else ""
     if tld in SUSPICIOUS_TLDS:
@@ -159,7 +176,9 @@ def analyze_url_heuristics(raw_url: str) -> dict[str, Any]:
 def _recommendation_for_level(risk_level: str) -> str:
     """Return calm, action-oriented guidance for opening a URL."""
     if risk_level == "High":
-        return "Do not open this link. It shows strong signs of being unsafe or deceptive."
+        return (
+            "Do not open this link. It shows strong signs of being unsafe or deceptive."
+        )
     if risk_level == "Medium":
         return "Use caution. Only open this link if you directly trust the sender and verify the domain."
     return "Looks relatively low risk based on our checks, but always verify the website before entering personal details."
@@ -193,7 +212,9 @@ def check_google_safe_browsing(url: str) -> tuple[list[str], str | None]:
             return [], "Safe Browsing rate limit reached; showing local check."
         resp.raise_for_status()
         matches = resp.json().get("matches", [])
-        threats = [f"Safe Browsing flagged: {m.get('threatType', 'THREAT')}" for m in matches]
+        threats = [
+            f"Safe Browsing flagged: {m.get('threatType', 'THREAT')}" for m in matches
+        ]
         return threats, None
     except requests.RequestException as exc:
         logger.warning("Safe Browsing lookup failed: %s", type(exc).__name__)
@@ -214,14 +235,23 @@ def check_virustotal(url: str) -> tuple[list[str], str | None]:
         if resp.status_code == 429:
             return [], "VirusTotal rate limit reached; showing local check."
         resp.raise_for_status()
-        stats = resp.json().get("data", {}).get("attributes", {}).get("last_analysis_stats", {})
+        stats = (
+            resp.json()
+            .get("data", {})
+            .get("attributes", {})
+            .get("last_analysis_stats", {})
+        )
         malicious = int(stats.get("malicious", 0))
         suspicious = int(stats.get("suspicious", 0))
         flags: list[str] = []
         if malicious > 0:
-            flags.append(f"VirusTotal: {malicious} security vendor(s) flagged this URL as malicious.")
+            flags.append(
+                f"VirusTotal: {malicious} security vendor(s) flagged this URL as malicious."
+            )
         if suspicious > 0:
-            flags.append(f"VirusTotal: {suspicious} vendor(s) marked this URL as suspicious.")
+            flags.append(
+                f"VirusTotal: {suspicious} vendor(s) marked this URL as suspicious."
+            )
         return flags, None
     except requests.RequestException as exc:
         logger.warning("VirusTotal lookup failed: %s", type(exc).__name__)

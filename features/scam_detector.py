@@ -59,7 +59,9 @@ _IMPERSONATION_PATTERNS = (
     r"\b(?:amazon|flipkart|netflix|whatsapp|google)\s+(?:support|security|team)\b",
 )
 
-_MIXED_SCRIPT_RE = re.compile(r"[a-zA-Z]+[\u0400-\u04FF\u0370-\u03FF]+|[\u0400-\u04FF\u0370-\u03FF]+[a-zA-Z]+")
+_MIXED_SCRIPT_RE = re.compile(
+    r"[a-zA-Z]+[\u0400-\u04FF\u0370-\u03FF]+|[\u0400-\u04FF\u0370-\u03FF]+[a-zA-Z]+"
+)
 
 
 def _count_hits(patterns: tuple[str, ...], text: str) -> bool:
@@ -96,19 +98,29 @@ def analyze_message_rules(
 
     if _count_hits(_SECRET_REQUEST_PATTERNS, text):
         score += 45
-        red_flags.append("Mentions or asks for OTP, PIN, CVV, password, or KYC verification.")
+        red_flags.append(
+            "Mentions or asks for OTP, PIN, CVV, password, or KYC verification."
+        )
 
     if _count_hits(_IMPERSONATION_PATTERNS, text):
         score += 18
-        red_flags.append("References a bank, government office, delivery service, or major brand.")
+        red_flags.append(
+            "References a bank, government office, delivery service, or major brand."
+        )
 
     if _MIXED_SCRIPT_RE.search(text):
         score += 22
-        red_flags.append("Uses mixed-script characters (a common trick to bypass spam filters).")
+        red_flags.append(
+            "Uses mixed-script characters (a common trick to bypass spam filters)."
+        )
 
-    if text.count("!") >= 3 or (len(text) > 20 and sum(1 for c in text if c.isupper()) / len(text) > 0.55):
+    if text.count("!") >= 3 or (
+        len(text) > 20 and sum(1 for c in text if c.isupper()) / len(text) > 0.55
+    ):
         score += 12
-        red_flags.append("Excessive punctuation or ALL-CAPS wording often seen in scam messages.")
+        red_flags.append(
+            "Excessive punctuation or ALL-CAPS wording often seen in scam messages."
+        )
 
     # Check any embedded URLs using the local URL heuristic engine
     urls_found = _URL_EXTRACT_RE.findall(text)
@@ -117,7 +129,9 @@ def analyze_message_rules(
         url_res = analyze_url_heuristics(url)
         if url_res["score"] >= 35:
             max_url_score = max(max_url_score, url_res["score"])
-            red_flags.append(f"Contains suspicious link ({url_res['hostname']}): {url_res['reasons'][0]}")
+            red_flags.append(
+                f"Contains suspicious link ({url_res['hostname']}): {url_res['reasons'][0]}"
+            )
     if max_url_score:
         score += min(45, max_url_score // 2 + 15)
 
@@ -131,15 +145,13 @@ def analyze_message_rules(
         )
         action = "Do not reply, click any link, or share codes. Verify through the official app or website."
     elif risk_level == "Medium":
-        explanation = (
-            f"This {source_type} message contains a few caution signs worth double-checking."
-        )
+        explanation = f"This {source_type} message contains a few caution signs worth double-checking."
         action = "Pause and verify the sender independently before taking any action."
     else:
-        explanation = (
-            f"No strong scam signals were found in this {source_type} message by our local rules."
+        explanation = f"No strong scam signals were found in this {source_type} message by our local rules."
+        action = (
+            "Stay cautious with unexpected requests even when a message looks normal."
         )
-        action = "Stay cautious with unexpected requests even when a message looks normal."
 
     return {
         "score": final_score,
@@ -179,7 +191,13 @@ def analyze_message(
     ai_data, _err = generate_json(
         prompt,
         system_instruction=VOICE_SYSTEM_PROMPT,
-        required_keys=("risk_level", "score", "red_flags", "explanation", "recommended_action"),
+        required_keys=(
+            "risk_level",
+            "score",
+            "red_flags",
+            "explanation",
+            "recommended_action",
+        ),
     )
     if not ai_data:
         local_res["engine"] = "Local rules (AI fallback)"
@@ -206,7 +224,8 @@ def analyze_message(
         "risk_level": final_level,
         "red_flags": combined_flags or ["No obvious scam indicators detected."],
         "explanation": str(ai_data["explanation"]).strip() or local_res["explanation"],
-        "recommended_action": str(ai_data["recommended_action"]).strip() or local_res["recommended_action"],
+        "recommended_action": str(ai_data["recommended_action"]).strip()
+        or local_res["recommended_action"],
         "engine": "Local rules + Gemini AI",
         "source_type": source_type,
         "sender": sender.strip(),
@@ -223,13 +242,18 @@ def render_scam_detector() -> None:
     )
 
     if not is_gemini_available():
-        st.info("Running in **local rule engine mode** (Gemini API key not configured).")
+        st.info(
+            "Running in **local rule engine mode** (Gemini API key not configured)."
+        )
 
     col1, col2 = st.columns(2)
     with col1:
         source_type = st.selectbox("Message source", ["SMS", "WhatsApp", "Email"])
     with col2:
-        sender = st.text_input("Sender name or number (optional)", placeholder="e.g., VK-HDFCBK or unknown number")
+        sender = st.text_input(
+            "Sender name or number (optional)",
+            placeholder="e.g., VK-HDFCBK or unknown number",
+        )
 
     message = st.text_area(
         "Paste the message text",
@@ -258,7 +282,9 @@ def render_scam_detector() -> None:
             return
 
         with st.spinner("Checking message for scam signals..."):
-            result = analyze_message(message, source_type=source_type, sender=sender, use_gemini=True)
+            result = analyze_message(
+                message, source_type=source_type, sender=sender, use_gemini=True
+            )
 
         add_scan_history(
             scan_type="message",

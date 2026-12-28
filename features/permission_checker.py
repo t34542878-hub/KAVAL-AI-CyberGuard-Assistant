@@ -71,11 +71,24 @@ PERMISSION_KNOWLEDGE: dict[str, dict[str, str]] = {
 }
 
 # Simple category mismatch rules for common beginner examples
-_LOW_NEED_APP_KEYWORDS = ("flashlight", "torch", "calculator", "wallpaper", "ringtone", "dice", "compass", "clock")
-_HIGH_SENSITIVITY_FOR_SIMPLE = frozenset({"Contacts", "Microphone", "SMS", "Location", "Camera"})
+_LOW_NEED_APP_KEYWORDS = (
+    "flashlight",
+    "torch",
+    "calculator",
+    "wallpaper",
+    "ringtone",
+    "dice",
+    "compass",
+    "clock",
+)
+_HIGH_SENSITIVITY_FOR_SIMPLE = frozenset(
+    {"Contacts", "Microphone", "SMS", "Location", "Camera"}
+)
 
 
-def assess_permissions(app_name: str, selected_permissions: list[str]) -> dict[str, Any]:
+def assess_permissions(
+    app_name: str, selected_permissions: list[str]
+) -> dict[str, Any]:
     """Evaluate requested permissions for an app using local rules."""
     cleaned_app = (app_name or "").strip() or "Unnamed App"
     lower_app = cleaned_app.lower()
@@ -115,7 +128,9 @@ def assess_permissions(app_name: str, selected_permissions: list[str]) -> dict[s
     risk_level = score_to_risk_level(final_score)
     if not reasons:
         if selected_permissions:
-            reasons.append("Review whether each selected permission is truly needed for the app's main purpose.")
+            reasons.append(
+                "Review whether each selected permission is truly needed for the app's main purpose."
+            )
         else:
             reasons.append("No permissions selected.")
 
@@ -150,7 +165,9 @@ def render_permission_checker() -> None:
         "KAVAL AI explains general behavior only and never reads your device."
     )
 
-    app_name = st.text_input("App name", placeholder="e.g., Bright Flashlight, City Maps, ChatApp")
+    app_name = st.text_input(
+        "App name", placeholder="e.g., Bright Flashlight, City Maps, ChatApp"
+    )
     selected = st.multiselect(
         "Select permissions the app requests",
         list(PERMISSION_NAMES),
@@ -182,7 +199,9 @@ def render_permission_checker() -> None:
         )
         add_scan_history(
             scan_type="permission",
-            input_preview=redact_preview(f"{result['app_name']}: {', '.join(result['permissions'])}"),
+            input_preview=redact_preview(
+                f"{result['app_name']}: {', '.join(result['permissions'])}"
+            ),
             risk_level=result["overall_risk"],
             score=result["score"],
             reasons=result["reasons"],

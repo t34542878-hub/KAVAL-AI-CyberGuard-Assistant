@@ -50,7 +50,9 @@ def _clean_key(name: str) -> str:
 GEMINI_API_KEY: str = _clean_key("GEMINI_API_KEY")
 SAFE_BROWSING_API_KEY: str = _clean_key("SAFE_BROWSING_API_KEY")
 VIRUSTOTAL_API_KEY: str = _clean_key("VIRUSTOTAL_API_KEY")
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+GEMINI_MODEL: str = (
+    os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+)
 
 # Network & safety limits
 REQUEST_TIMEOUT_SECONDS: Final[int] = 10

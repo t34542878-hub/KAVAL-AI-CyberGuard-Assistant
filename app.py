@@ -92,12 +92,16 @@ def _render_consent_gate() -> bool:
 
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("I understand and accept", type="primary", use_container_width=True):
+        if st.button(
+            "I understand and accept", type="primary", use_container_width=True
+        ):
             set_setting("privacy_consent_accepted", "true")
             st.rerun()
     with c2:
         if st.button("Decline", use_container_width=True):
-            st.warning("Analysis features remain locked until you accept the privacy notice.")
+            st.warning(
+                "Analysis features remain locked until you accept the privacy notice."
+            )
     return False
 
 
@@ -107,9 +111,15 @@ def _render_settings_page() -> None:
 
     status = get_api_status()
     st.markdown("**Connected Service Status**")
-    st.write(f"- Gemini AI: {'✅ Configured' if status['gemini'] else '⚠️ Not set (local fallback active)'}")
-    st.write(f"- Google Safe Browsing: {'✅ Configured' if status['safe_browsing'] else '⚠️ Not set (local heuristics active)'}")
-    st.write(f"- VirusTotal: {'✅ Configured' if status['virustotal'] else '⚠️ Not set (local heuristics active)'}")
+    st.write(
+        f"- Gemini AI: {'✅ Configured' if status['gemini'] else '⚠️ Not set (local fallback active)'}"
+    )
+    st.write(
+        f"- Google Safe Browsing: {'✅ Configured' if status['safe_browsing'] else '⚠️ Not set (local heuristics active)'}"
+    )
+    st.write(
+        f"- VirusTotal: {'✅ Configured' if status['virustotal'] else '⚠️ Not set (local heuristics active)'}"
+    )
 
     st.divider()
     st.markdown("**Privacy Guard & Data Control**")
@@ -117,7 +127,9 @@ def _render_settings_page() -> None:
         "You can erase all saved scan history, chat messages, subscriptions, "
         "permission checks, and consent settings from the local SQLite database."
     )
-    confirm_clear = st.checkbox("Yes, I want to permanently delete all local KAVAL AI data.")
+    confirm_clear = st.checkbox(
+        "Yes, I want to permanently delete all local KAVAL AI data."
+    )
     if st.button("Clear all data", type="secondary"):
         if confirm_clear:
             clear_all_data()
@@ -159,7 +171,9 @@ def main() -> None:
 
     api_status = get_api_status()
     if not api_status["gemini"]:
-        st.sidebar.caption("ℹ️ Offline/degraded mode: local rules active (add API keys in `.env`).")
+        st.sidebar.caption(
+            "ℹ️ Offline/degraded mode: local rules active (add API keys in `.env`)."
+        )
 
     _render_header()
 

@@ -29,8 +29,7 @@ def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
 def init_db(db_path: Path | str = DB_PATH) -> None:
     """Create all KAVAL AI tables if they do not already exist."""
     with get_connection(db_path) as conn:
-        conn.executescript(
-            """
+        conn.executescript("""
             CREATE TABLE IF NOT EXISTS scan_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at TEXT NOT NULL,
@@ -76,8 +75,7 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
-            """
-        )
+            """)
 
 
 def add_scan_history(
@@ -228,14 +226,12 @@ def add_subscription(
 def get_subscriptions(db_path: Path | str = DB_PATH) -> list[dict[str, Any]]:
     """Return all saved subscriptions ordered by creation descending."""
     with get_connection(db_path) as conn:
-        rows = conn.execute(
-            """
+        rows = conn.execute("""
             SELECT id, service_name, price, currency, billing_cycle,
                    trial_end_date, renewal_date, payment_method, notes, created_at
             FROM subscriptions
             ORDER BY id DESC
-            """
-        ).fetchall()
+            """).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -304,7 +300,9 @@ def get_setting(
 ) -> str:
     """Read a key from the settings table."""
     with get_connection(db_path) as conn:
-        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = ?", (key,)
+        ).fetchone()
     return str(row["value"]) if row else default
 
 
@@ -323,12 +321,10 @@ def set_setting(key: str, value: str, db_path: Path | str = DB_PATH) -> None:
 def clear_all_data(db_path: Path | str = DB_PATH) -> None:
     """Delete all user records from every table, including consent settings."""
     with get_connection(db_path) as conn:
-        conn.executescript(
-            """
+        conn.executescript("""
             DELETE FROM scan_history;
             DELETE FROM chat_history;
             DELETE FROM subscriptions;
             DELETE FROM permission_checks;
             DELETE FROM settings;
-            """
-        )
+            """)

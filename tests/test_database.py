@@ -41,4 +41,17 @@ def test_settings_and_clear_all_data(tmp_path):
     clear_all_data(db_path=db_file)
 
     assert get_scan_history(db_path=db_file) == []
-    assert get_setting("privacy_consent_accepted", default="false", db_path=db_file) == "false"
+    assert (
+        get_setting("privacy_consent_accepted", default="false", db_path=db_file)
+        == "false"
+    )
+
+
+def test_parameterized_queries_prevent_sql_injection(tmp_path):
+    db_file = tmp_path / "test_kaval.db"
+    init_db(db_file)
+    payload = "test'); DROP TABLE scan_history; --"
+    add_scan_history("message", payload, "Low", 0, ["Test"], db_path=db_file)
+    rows = get_scan_history(db_path=db_file)
+    assert len(rows) == 1
+    assert rows[0]["input_preview"] == payload

@@ -105,16 +105,28 @@ def explain_billing_terms(text: str) -> str:
     lower = text.lower()
     points: list[str] = []
     if "trial" in lower:
-        points.append("Mentions a free trial — check the exact date it converts into a paid plan.")
+        points.append(
+            "Mentions a free trial — check the exact date it converts into a paid plan."
+        )
     if "auto" in lower or "renew" in lower or "recurring" in lower:
-        points.append("Mentions automatic renewal — charges may continue until you cancel.")
+        points.append(
+            "Mentions automatic renewal — charges may continue until you cancel."
+        )
     if "cancel" in lower:
-        points.append("Includes cancellation wording — look for how many days before renewal you must cancel.")
+        points.append(
+            "Includes cancellation wording — look for how many days before renewal you must cancel."
+        )
     if "refund" in lower:
-        points.append("Mentions refunds — verify whether partial refunds are allowed or marked non-refundable.")
+        points.append(
+            "Mentions refunds — verify whether partial refunds are allowed or marked non-refundable."
+        )
     if not points:
-        points.append("No obvious trap phrases detected locally. Always review renewal frequency and total yearly cost.")
-    points.append("To cancel a subscription, check the app's Subscription Settings, your app store, or your UPI AutoPay mandates.")
+        points.append(
+            "No obvious trap phrases detected locally. Always review renewal frequency and total yearly cost."
+        )
+    points.append(
+        "To cancel a subscription, check the app's Subscription Settings, your app store, or your UPI AutoPay mandates."
+    )
     return "\n".join(f"- {p}" for p in points)
 
 
@@ -129,7 +141,9 @@ def extract_billing_fields(text: str) -> dict[str, Any] | None:
         "trial_end_date (YYYY-MM-DD or null), renewal_date (YYYY-MM-DD or null).\n\n"
         f"Text:\n{text}"
     )
-    data, _err = generate_json(prompt, required_keys=("service_name", "price", "billing_cycle"))
+    data, _err = generate_json(
+        prompt, required_keys=("service_name", "price", "billing_cycle")
+    )
     return data
 
 
@@ -145,26 +159,50 @@ def render_autopay_protection() -> None:
         st.markdown("**Add a Subscription**")
         c1, c2 = st.columns(2)
         with c1:
-            service_name = st.text_input("Service name", placeholder="e.g., StreamBox Plus")
-            price = st.number_input("Price per cycle", min_value=0.0, value=199.0, step=10.0)
+            service_name = st.text_input(
+                "Service name", placeholder="e.g., StreamBox Plus"
+            )
+            price = st.number_input(
+                "Price per cycle", min_value=0.0, value=199.0, step=10.0
+            )
             currency = st.selectbox("Currency", list(SUPPORTED_CURRENCIES))
         with c2:
-            billing_cycle = st.selectbox("Billing cycle", list(BILLING_CYCLE_MULTIPLIERS.keys()), index=1)
+            billing_cycle = st.selectbox(
+                "Billing cycle", list(BILLING_CYCLE_MULTIPLIERS.keys()), index=1
+            )
             payment_method = st.selectbox(
                 "Payment method type (no numbers)",
-                ["UPI AutoPay", "Google Play / App Store", "Debit/Credit Mandate", "Net Banking", "Other"],
+                [
+                    "UPI AutoPay",
+                    "Google Play / App Store",
+                    "Debit/Credit Mandate",
+                    "Net Banking",
+                    "Other",
+                ],
             )
-            notes = st.text_input("Notes (optional)", placeholder="e.g., Cancel if unused")
+            notes = st.text_input(
+                "Notes (optional)", placeholder="e.g., Cancel if unused"
+            )
 
         d1, d2 = st.columns(2)
         with d1:
             has_trial = st.checkbox("Has a free-trial end date?")
-            trial_end = st.date_input("Free-trial end date", value=date.today()) if has_trial else None
+            trial_end = (
+                st.date_input("Free-trial end date", value=date.today())
+                if has_trial
+                else None
+            )
         with d2:
             has_renewal = st.checkbox("Has a next renewal date?")
-            renewal_dt = st.date_input("Next renewal date", value=date.today()) if has_renewal else None
+            renewal_dt = (
+                st.date_input("Next renewal date", value=date.today())
+                if has_renewal
+                else None
+            )
 
-        submitted = st.form_submit_button("Save subscription", type="primary", use_container_width=True)
+        submitted = st.form_submit_button(
+            "Save subscription", type="primary", use_container_width=True
+        )
         if submitted:
             if not service_name.strip():
                 st.warning("Please enter a service name.")
@@ -198,7 +236,9 @@ def render_autopay_protection() -> None:
 
     st.markdown("**Your Tracked Subscriptions**")
     if not subs:
-        st.caption("No subscriptions tracked yet. Add one above to calculate yearly cost and get alerts.")
+        st.caption(
+            "No subscriptions tracked yet. Add one above to calculate yearly cost and get alerts."
+        )
     else:
         for sub in subs:
             yearly = calculate_yearly_cost(sub["price"], sub["billing_cycle"])
@@ -240,7 +280,10 @@ def render_autopay_protection() -> None:
             else:
                 with st.spinner("Simplifying billing terms..."):
                     explanation = explain_billing_terms(billing_text)
-                st.markdown(f'<div class="kaval-card">{explanation}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="kaval-card">{explanation}</div>',
+                    unsafe_allow_html=True,
+                )
                 extracted = extract_billing_fields(billing_text)
                 if extracted:
                     st.caption(f"Extracted details preview: {extracted}")

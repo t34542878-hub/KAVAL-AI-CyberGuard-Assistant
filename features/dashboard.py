@@ -34,7 +34,9 @@ def load_daily_safety_tip(today: date | None = None) -> dict[str, str]:
     return default_tip
 
 
-def _compute_metrics(scans: list[dict[str, Any]], alerts: list[dict[str, str]]) -> dict[str, int]:
+def _compute_metrics(
+    scans: list[dict[str, Any]], alerts: list[dict[str, str]]
+) -> dict[str, int]:
     """Compute top-level dashboard metrics from scan history and subscription alerts."""
     week_ago = datetime.now(timezone.utc) - timedelta(days=7)
     high_risk = 0
@@ -45,7 +47,9 @@ def _compute_metrics(scans: list[dict[str, Any]], alerts: list[dict[str, str]]) 
             high_risk += 1
         created = str(scan.get("created_at", ""))
         try:
-            dt = datetime.strptime(created, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            dt = datetime.strptime(created, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone.utc
+            )
             if dt >= week_ago:
                 this_week += 1
         except ValueError:
@@ -73,7 +77,9 @@ def _render_metric_card(label: str, value: int, accent: str = "#E6EDF7") -> None
 def render_dashboard() -> None:
     """Render the Streamlit UI for the Security Dashboard page."""
     st.subheader("🛡️ Security Dashboard")
-    st.write("Overview of your recent safety checks, risk trends, and upcoming AutoPay reminders.")
+    st.write(
+        "Overview of your recent safety checks, risk trends, and upcoming AutoPay reminders."
+    )
 
     all_scans = get_scan_history(limit=500)
     subs = get_subscriptions()
@@ -135,15 +141,21 @@ def render_dashboard() -> None:
                 ordered = dict(sorted(by_date.items()))
                 st.line_chart(ordered, color="#3B82F6")
     else:
-        st.info("No scans yet. Run a check in **Scam Detector**, **URL Checker**, or **App Permissions** to see trends.")
+        st.info(
+            "No scans yet. Run a check in **Scam Detector**, **URL Checker**, or **App Permissions** to see trends."
+        )
 
     # Filterable Security History
     st.markdown("**Security History**")
     f1, f2 = st.columns(2)
     with f1:
-        filter_type = st.selectbox("Filter by type", ["All", "Message", "URL", "Permission"])
+        filter_type = st.selectbox(
+            "Filter by type", ["All", "Message", "URL", "Permission"]
+        )
     with f2:
-        filter_risk = st.selectbox("Filter by risk level", ["All", "Low", "Medium", "High"])
+        filter_risk = st.selectbox(
+            "Filter by risk level", ["All", "Low", "Medium", "High"]
+        )
 
     filtered = get_scan_history(
         scan_type=filter_type if filter_type != "All" else None,

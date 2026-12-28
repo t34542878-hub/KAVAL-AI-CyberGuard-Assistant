@@ -59,7 +59,9 @@ def seed() -> None:
         input_preview="Bright Flashlight: Contacts, Microphone",
         risk_level="High",
         score=86,
-        reasons=["Mismatch: A simple utility usually does not need Contacts or Microphone."],
+        reasons=[
+            "Mismatch: A simple utility usually does not need Contacts or Microphone."
+        ],
     )
 
     # Sample subscriptions (with 1 trial ending in 2 days and 1 renewal in 5 days)

@@ -2,7 +2,10 @@
 
 from datetime import date, timedelta
 
-from features.autopay_protection import calculate_yearly_cost, evaluate_subscription_alerts
+from features.autopay_protection import (
+    calculate_yearly_cost,
+    evaluate_subscription_alerts,
+)
 
 
 def test_calculate_yearly_cost_cycles():
