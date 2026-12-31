@@ -1,15 +1,11 @@
-"""Tests for features.permission_checker local knowledge evaluation."""
+"""Tests for features.permission_checker."""
 
-from features.permission_checker import assess_permissions
-
-
-def test_flashlight_with_contacts_and_mic_is_flagged():
-    res = assess_permissions("Bright Flashlight", ["Contacts", "Microphone"])
-    assert res["overall_risk"] in ("Medium", "High")
-    assert any("Mismatch" in r for r in res["reasons"])
+from features.permission_checker import evaluate_permissions
 
 
-def test_maps_with_location_is_low_risk():
-    res = assess_permissions("City Maps", ["Location"])
-    assert res["overall_risk"] == "Low"
-    assert len(res["details"]) == 1
+def test_flashlight_with_contacts_is_high_risk():
+    res = evaluate_permissions("BrightTorch Flashlight", ["Camera", "Contacts", "SMS"])
+    assert res.overall_risk == "High"
+    actions = {i["permission"]: i["action"] for i in res.items}
+    assert actions["Contacts"] == "Review"
+    assert actions["SMS"] == "Review"

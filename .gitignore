@@ -1,24 +1,11 @@
-# Secrets & environment
 .env
-*.env.local
-
-# Python
 __pycache__/
 *.py[cod]
 *$py.class
-.venv/
-venv/
-env/
 .pytest_cache/
-
-# Runtime database & logs
+venv/
+.venv/
 data/kaval.db
-data/kaval.db-*
 logs/
-*.log
-
-# IDE / OS
-.vscode/
-.idea/
 .DS_Store
 Thumbs.db

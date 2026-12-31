@@ -1,1 +1,1 @@
-"""Core backend modules for KAVAL AI."""
+"""Core modules for KAVAL AI."""

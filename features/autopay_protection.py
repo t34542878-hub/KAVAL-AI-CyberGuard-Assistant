@@ -1,4 +1,4 @@
-"""AutoPay Protection: subscription tracker, yearly cost calculator, and trial alerts."""
+"""AutoPay and subscription reminder manager."""
 
 from __future__ import annotations
 
@@ -7,209 +7,131 @@ from typing import Any
 
 import streamlit as st
 
-from config import (
-    BILLING_CYCLE_MULTIPLIERS,
-    RENEWAL_ALERT_DAYS,
-    SUPPORTED_CURRENCIES,
-    TRIAL_ALERT_DAYS,
-    VOICE_SYSTEM_PROMPT,
-)
+from config import RENEWAL_ALERT_DAYS, TRIAL_ALERT_DAYS, is_degraded_mode
 from core.database import add_subscription, delete_subscription, get_subscriptions
-from core.gemini_client import generate_json, generate_text, is_gemini_available
-from core.privacy_guard import scan_sensitive_data
+from core.gemini_client import generate_text
+from core.privacy_guard import scan_and_redact
 
 
 def calculate_yearly_cost(price: float, billing_cycle: str) -> float:
-    """Calculate annualized cost for a subscription price and billing cycle."""
-    multiplier = BILLING_CYCLE_MULTIPLIERS.get(billing_cycle, 1.0)
-    return round(max(0.0, float(price)) * multiplier, 2)
+    """Calculate annualized subscription cost."""
+    cycle = billing_cycle.strip().lower()
+    if cycle == "weekly":
+        return round(price * 52, 2)
+    if cycle == "monthly":
+        return round(price * 12, 2)
+    return round(price, 2)
 
 
-def _parse_iso_date(date_str: str | None) -> date | None:
-    """Parse YYYY-MM-DD string into a date object, or None if invalid."""
-    if not date_str:
-        return None
-    try:
-        return datetime.strptime(date_str, "%Y-%m-%d").date()
-    except ValueError:
-        return None
-
-
-def evaluate_subscription_alerts(
-    subscription: dict[str, Any],
+def get_subscription_alerts(
+    sub: dict[str, Any],
     today: date | None = None,
-) -> list[dict[str, str]]:
-    """Flag trials ending within 3 days and renewals within 7 days."""
-    ref = today or date.today()
-    alerts: list[dict[str, str]] = []
+) -> list[str]:
+    """Return alert strings for trials ending within 3 days or renewals within 7 days."""
+    ref_date = today or date.today()
+    alerts: list[str] = []
 
-    trial_dt = _parse_iso_date(subscription.get("trial_end_date"))
-    if trial_dt is not None:
-        days_left = (trial_dt - ref).days
-        if 0 <= days_left <= TRIAL_ALERT_DAYS:
-            alerts.append(
-                {
-                    "type": "trial",
-                    "severity": "High",
-                    "days_left": str(days_left),
-                    "message": (
-                        f"Free trial for {subscription['service_name']} ends in "
-                        f"{days_left} day(s) ({trial_dt.isoformat()})."
-                    ),
-                }
-            )
+    trial_raw = sub.get("trial_end_date")
+    if trial_raw:
+        try:
+            trial_dt = datetime.strptime(trial_raw, "%Y-%m-%d").date()
+            days_left = (trial_dt - ref_date).days
+            if 0 <= days_left <= TRIAL_ALERT_DAYS:
+                alerts.append(f"Trial ends in {days_left} day(s)")
+        except ValueError:
+            pass
 
-    renewal_dt = _parse_iso_date(subscription.get("renewal_date"))
-    if renewal_dt is not None:
-        days_left = (renewal_dt - ref).days
-        if 0 <= days_left <= RENEWAL_ALERT_DAYS:
-            alerts.append(
-                {
-                    "type": "renewal",
-                    "severity": "Medium",
-                    "days_left": str(days_left),
-                    "message": (
-                        f"Renewal for {subscription['service_name']} is due in "
-                        f"{days_left} day(s) ({renewal_dt.isoformat()})."
-                    ),
-                }
-            )
+    renewal_raw = sub.get("renewal_date")
+    if renewal_raw:
+        try:
+            ren_dt = datetime.strptime(renewal_raw, "%Y-%m-%d").date()
+            days_left = (ren_dt - ref_date).days
+            if 0 <= days_left <= RENEWAL_ALERT_DAYS:
+                alerts.append(f"Renews in {days_left} day(s)")
+        except ValueError:
+            pass
+
     return alerts
 
 
-def get_all_active_alerts(
-    subscriptions: list[dict[str, Any]],
-    today: date | None = None,
-) -> list[dict[str, str]]:
-    """Collect alerts across all saved subscriptions."""
-    all_alerts: list[dict[str, str]] = []
-    for sub in subscriptions:
-        all_alerts.extend(evaluate_subscription_alerts(sub, today=today))
-    return all_alerts
-
-
-def explain_billing_terms(text: str) -> str:
-    """Explain pasted billing terms in plain language (Gemini or local summary)."""
-    if is_gemini_available():
-        prompt = (
-            "Explain these subscription/billing terms in very simple, calm language. "
-            "Highlight hidden auto-renewal traps, trial deadlines, and general cancellation steps. "
-            "Do not claim you can cancel anything.\n\n"
-            f"Text:\n{text}"
-        )
-        reply, err = generate_text(prompt, system_instruction=VOICE_SYSTEM_PROMPT)
-        if reply and not err:
-            return reply
-
-    # Local fallback summary when Gemini is unavailable
-    lower = text.lower()
-    points: list[str] = []
-    if "trial" in lower:
-        points.append(
-            "Mentions a free trial — check the exact date it converts into a paid plan."
-        )
-    if "auto" in lower or "renew" in lower or "recurring" in lower:
-        points.append(
-            "Mentions automatic renewal — charges may continue until you cancel."
-        )
-    if "cancel" in lower:
-        points.append(
-            "Includes cancellation wording — look for how many days before renewal you must cancel."
-        )
-    if "refund" in lower:
-        points.append(
-            "Mentions refunds — verify whether partial refunds are allowed or marked non-refundable."
-        )
-    if not points:
-        points.append(
-            "No obvious trap phrases detected locally. Always review renewal frequency and total yearly cost."
-        )
-    points.append(
-        "To cancel a subscription, check the app's Subscription Settings, your app store, or your UPI AutoPay mandates."
-    )
-    return "\n".join(f"- {p}" for p in points)
-
-
-def extract_billing_fields(text: str) -> dict[str, Any] | None:
-    """Optionally extract subscription fields from a billing email via Gemini."""
-    if not is_gemini_available():
-        return None
-    prompt = (
-        "Extract subscription billing fields from the text below into JSON with keys:\n"
-        "service_name (string), price (number), currency (INR/USD/EUR/GBP), "
-        "billing_cycle (Weekly/Monthly/Quarterly/Half-Yearly/Yearly), "
-        "trial_end_date (YYYY-MM-DD or null), renewal_date (YYYY-MM-DD or null).\n\n"
-        f"Text:\n{text}"
-    )
-    data, _err = generate_json(
-        prompt, required_keys=("service_name", "price", "billing_cycle")
-    )
-    return data
-
-
 def render_autopay_protection() -> None:
-    """Render the Streamlit UI for AutoPay Protection."""
-    st.subheader("💳 AutoPay Protection")
-    st.write(
-        "Track subscriptions, spot free-trial traps ending within 3 days, and calculate "
-        "the true yearly cost. Do **not** enter card numbers, CVVs, or UPI PINs."
-    )
+    """Render the AutoPay Protection Streamlit page."""
+    st.markdown("## AutoPay Protection")
+    st.caption("Track free trials and recurring mandates before they charge.")
 
-    with st.form("add_subscription_form", clear_on_submit=True):
-        st.markdown("**Add a Subscription**")
-        c1, c2 = st.columns(2)
-        with c1:
-            service_name = st.text_input(
-                "Service name", placeholder="e.g., StreamBox Plus"
-            )
-            price = st.number_input(
-                "Price per cycle", min_value=0.0, value=199.0, step=10.0
-            )
-            currency = st.selectbox("Currency", list(SUPPORTED_CURRENCIES))
-        with c2:
-            billing_cycle = st.selectbox(
-                "Billing cycle", list(BILLING_CYCLE_MULTIPLIERS.keys()), index=1
-            )
-            payment_method = st.selectbox(
-                "Payment method type (no numbers)",
-                [
-                    "UPI AutoPay",
-                    "Google Play / App Store",
-                    "Debit/Credit Mandate",
-                    "Net Banking",
-                    "Other",
-                ],
-            )
-            notes = st.text_input(
-                "Notes (optional)", placeholder="e.g., Cancel if unused"
-            )
-
-        d1, d2 = st.columns(2)
-        with d1:
-            has_trial = st.checkbox("Has a free-trial end date?")
-            trial_end = (
-                st.date_input("Free-trial end date", value=date.today())
-                if has_trial
-                else None
-            )
-        with d2:
-            has_renewal = st.checkbox("Has a next renewal date?")
-            renewal_dt = (
-                st.date_input("Next renewal date", value=date.today())
-                if has_renewal
-                else None
-            )
-
-        submitted = st.form_submit_button(
-            "Save subscription", type="primary", use_container_width=True
+    subs = get_subscriptions()
+    yearly_totals: dict[str, float] = {}
+    for s in subs:
+        curr = s.get("currency", "INR")
+        yearly_totals[curr] = yearly_totals.get(curr, 0.0) + calculate_yearly_cost(
+            float(s["price"]), s["billing_cycle"]
         )
-        if submitted:
-            if not service_name.strip():
-                st.warning("Please enter a service name.")
-            else:
-                privacy = scan_sensitive_data(f"{service_name} {notes}")
-                if privacy.has_sensitive_data:
-                    st.error(privacy.warning_message)
+
+    col_left, col_right = st.columns([1.2, 1])
+
+    with col_left:
+        total_str = (
+            ", ".join(f"{curr} {amt:,.2f}" for curr, amt in yearly_totals.items())
+            if yearly_totals
+            else "INR 0.00"
+        )
+        st.markdown(
+            f'<div class="kaval-card">'
+            f'<div style="color:#94A3B8;font-size:13px;">Estimated yearly total</div>'
+            f'<div style="font-size:28px;font-weight:700;color:#22D3EE;">{total_str}</div>'
+            f'<div style="color:#94A3B8;font-size:13px;">Across {len(subs)} active subscription(s)</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("### Your subscriptions")
+        if not subs:
+            st.info("No subscriptions tracked yet. Add one using the form.")
+        for s in subs:
+            alerts = get_subscription_alerts(s)
+            alert_html = " ".join(
+                f'<span class="kaval-badge kaval-badge-high">{a}</span>'
+                for a in alerts
+            )
+            yearly = calculate_yearly_cost(float(s["price"]), s["billing_cycle"])
+            st.markdown(
+                f'<div class="kaval-card">'
+                f'<strong>{s["service_name"]}</strong> {alert_html}<br/>'
+                f'<span style="color:#22D3EE;font-weight:600;">{s["currency"]} {yearly:,.2f} / yr</span><br/>'
+                f'<span style="color:#94A3B8;font-size:13px;">'
+                f'{s["currency"]} {s["price"]} {s["billing_cycle"]} · {s.get("payment_method", "UPI")} · Renews {s["renewal_date"]}'
+                f'</span></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button(f"Remove {s['service_name']}", key=f"del_sub_{s['id']}"):
+                delete_subscription(int(s["id"]))
+                st.rerun()
+
+    with col_right:
+        st.markdown(
+            '<div class="kaval-tip-card">'
+            '<strong>How to cancel AutoPay</strong><br/>'
+            'Open the app\'s subscription settings or your UPI app\'s AutoPay mandate list at least 24 hours before renewal. '
+            'KAVAL does not cancel subscriptions directly.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+        with st.form("add_sub_form"):
+            st.markdown("### Add reminder")
+            service_name = st.text_input("Service name", max_chars=80, placeholder="e.g., CloudVault Pro")
+            price = st.number_input("Price", min_value=0.0, step=10.0, value=199.0)
+            currency = st.selectbox("Currency", ["INR", "USD", "EUR"])
+            billing_cycle = st.selectbox("Billing cycle", ["Monthly", "Yearly", "Weekly"])
+            payment_method = st.selectbox("Payment method type (no card numbers)", ["UPI", "Card", "Net banking", "Wallet"])
+            has_trial = st.checkbox("Has free trial")
+            trial_end = st.date_input("Trial end date", value=date.today()) if has_trial else None
+            renewal_date = st.date_input("Next renewal date", value=date.today())
+            submitted = st.form_submit_button("Save reminder", type="primary")
+
+            if submitted:
+                if not service_name.strip():
+                    st.warning("Please enter a service name.")
                 else:
                     add_subscription(
                         service_name=service_name,
@@ -217,79 +139,26 @@ def render_autopay_protection() -> None:
                         currency=currency,
                         billing_cycle=billing_cycle,
                         trial_end_date=trial_end.isoformat() if trial_end else None,
-                        renewal_date=renewal_dt.isoformat() if renewal_dt else None,
+                        renewal_date=renewal_date.isoformat(),
                         payment_method=payment_method,
-                        notes=notes,
                     )
-                    st.success(f"Saved **{service_name}** to your AutoPay tracker.")
+                    st.success("Subscription reminder saved.")
+                    st.rerun()
 
-    # Saved subscriptions and alerts
-    subs = get_subscriptions()
-    alerts = get_all_active_alerts(subs)
-    if alerts:
-        st.markdown("**Upcoming Alerts**")
-        for alert in alerts:
-            if alert["severity"] == "High":
-                st.error(f"⏰ {alert['message']}")
+    with st.expander("Explain billing terms from an email (optional)"):
+        billing_text = st.text_area("Paste billing or trial terms", height=100)
+        if st.button("Explain terms"):
+            if not billing_text.strip():
+                st.warning("Paste some billing text first.")
             else:
-                st.warning(f"📅 {alert['message']}")
-
-    st.markdown("**Your Tracked Subscriptions**")
-    if not subs:
-        st.caption(
-            "No subscriptions tracked yet. Add one above to calculate yearly cost and get alerts."
-        )
-    else:
-        for sub in subs:
-            yearly = calculate_yearly_cost(sub["price"], sub["billing_cycle"])
-            with st.container():
-                col_a, col_b, col_c = st.columns([3, 2, 1])
-                with col_a:
-                    st.markdown(f"**{sub['service_name']}** · {sub['billing_cycle']}")
-                    meta = []
-                    if sub.get("payment_method"):
-                        meta.append(sub["payment_method"])
-                    if sub.get("trial_end_date"):
-                        meta.append(f"Trial ends: {sub['trial_end_date']}")
-                    if sub.get("renewal_date"):
-                        meta.append(f"Renews: {sub['renewal_date']}")
-                    if meta:
-                        st.caption(" | ".join(meta))
-                with col_b:
-                    st.markdown(f"{sub['currency']} {sub['price']:.2f} / cycle")
-                    st.caption(f"Est. **{sub['currency']} {yearly:.2f} / year**")
-                with col_c:
-                    if st.button("Delete", key=f"del_sub_{sub['id']}"):
-                        delete_subscription(sub["id"])
-                        st.rerun()
-
-    st.divider()
-    st.markdown("**Billing Email / Terms Explainer**")
-    billing_text = st.text_area(
-        "Paste billing terms or renewal notice",
-        height=110,
-        placeholder="Example: Your 7-day free trial automatically converts to ₹999/year unless cancelled 24 hours before renewal.",
-    )
-    if st.button("Explain terms", use_container_width=True):
-        if not billing_text.strip():
-            st.warning("Please paste billing terms to explain.")
-        else:
-            privacy = scan_sensitive_data(billing_text)
-            if privacy.has_sensitive_data:
-                st.error(privacy.warning_message)
-            else:
-                with st.spinner("Simplifying billing terms..."):
-                    explanation = explain_billing_terms(billing_text)
-                st.markdown(
-                    f'<div class="kaval-card">{explanation}</div>',
-                    unsafe_allow_html=True,
-                )
-                extracted = extract_billing_fields(billing_text)
-                if extracted:
-                    st.caption(f"Extracted details preview: {extracted}")
-
-    st.caption(
-        "Cancellation guidance: KAVAL AI cannot cancel subscriptions for you. "
-        "Always check the app's Subscription Settings, Google Play/App Store subscriptions, "
-        "or your bank/UPI AutoPay mandate manager."
-    )
+                privacy = scan_and_redact(billing_text)
+                if privacy.has_sensitive_data:
+                    st.warning("Sensitive numbers were redacted before analysis.")
+                if is_degraded_mode():
+                    st.info("AI key not set. Check for words like 'auto-renew', 'trial ends', and 'cancellation window' in the text.")
+                else:
+                    reply = generate_text(
+                        f"Explain these subscription billing terms in simple, short bullet points:\n{privacy.redacted_text}",
+                        fallback_text="Review the renewal date, price after trial, and cancellation steps.",
+                    )
+                    st.write(reply)

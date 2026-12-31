@@ -1,50 +1,30 @@
 [
   {
-    "title": "Never share your OTP",
-    "tip": "No bank, government office, or delivery agent will ever ask you for an OTP, UPI PIN, or CVV over a call, SMS, or WhatsApp."
+    "en": "Banks and UPI apps never ask for your OTP, PIN, or CVV to receive money. Pause and verify with the official app.",
+    "ta": "வங்கிகளும் UPI செயலிகளும் பணம் பெற OTP, PIN அல்லது CVV-ஐ ஒருபோதும் கேட்காது. அதிகாரப்பூர்வ செயலியில் சரிபார்க்கவும்."
   },
   {
-    "title": "Pause before you click urgent links",
-    "tip": "Scammers create panic with messages like 'account blocked in 24 hours'. Open the official app or website directly instead of clicking the link."
+    "en": "Check the domain name carefully before logging in. Scammers use lookalike names like paytm-verify.xyz.",
+    "ta": "உள்நுழைவதற்கு முன் இணைய முகவரியை கவனமாகப் பார்க்கவும். மோசடியாளர்கள் போலியான பெயர்களைப் பயன்படுத்துவார்கள்."
   },
   {
-    "title": "Double-check lookalike web addresses",
-    "tip": "Look closely at the domain name before the first slash. 'paypal-secure-login.xyz' is not 'paypal.com'."
+    "en": "Set a calendar reminder 2 days before a free trial ends so AutoPay does not charge you unexpectedly.",
+    "ta": "இலவச சோதனை முடியும் 2 நாட்களுக்கு முன் நினைவூட்டல் வையுங்கள்; தேவையற்ற AutoPay கட்டணத்தைத் தவிர்க்கலாம்."
   },
   {
-    "title": "Review AutoPay free trials early",
-    "tip": "Set a reminder at least 2 to 3 days before a free trial ends so you can cancel it in your app store or UPI AutoPay settings if you do not need it."
+    "en": "A simple utility app like a flashlight or calculator does not need access to your contacts or SMS.",
+    "ta": "டார்ச்லைட் அல்லது கால்குலேட்டர் போன்ற எளிய செயலிகளுக்கு உங்கள் தொடர்புகள் அல்லது SMS அனுமதி தேவையில்லை."
   },
   {
-    "title": "Check app permissions with common sense",
-    "tip": "A calculator or flashlight app has no reason to ask for your Contacts, Microphone, or SMS. Restrict unnecessary permissions to 'While using the app' or deny them."
+    "en": "Urgent messages claiming your account will be blocked today are a classic scam trick. Contact your bank directly.",
+    "ta": "உங்கள் கணக்கு இன்று முடக்கப்படும் என அவசரப்படுத்தும் செய்திகள் மோசடியாக இருக்கலாம். வங்கியை நேரடியாகத் தொடர்பு கொள்ளவும்."
   },
   {
-    "title": "Avoid shortened links from strangers",
-    "tip": "Links like bit.ly or tinyurl hide where you are going. Do not tap shortened links received from unknown numbers or unsolicited emails."
+    "en": "Never scan a QR code to receive money. QR codes are only for sending payments.",
+    "ta": "பணம் பெறுவதற்காக ஒருபோதும் QR குறியீட்டை ஸ்கேன் செய்யாதீர்கள். QR குறியீடு பணம் அனுப்ப மட்டுமே."
   },
   {
-    "title": "Use a strong, unique password",
-    "tip": "Reusing the same password across email, shopping, and banking puts every account at risk if one website suffers a data leak."
-  },
-  {
-    "title": "Turn on two-factor authentication (2FA)",
-    "tip": "Adding a second step like an authenticator app protects your email and social media even if someone guesses your password."
-  },
-  {
-    "title": "Verify prize and cashback messages",
-    "tip": "You cannot win a lottery or cashback contest you never entered. Ignore messages promising sudden money in exchange for a small fee."
-  },
-  {
-    "title": "Be cautious on public Wi-Fi",
-    "tip": "Avoid logging into banking or making UPI payments over open cafe, railway, or airport Wi-Fi networks."
-  },
-  {
-    "title": "Keep your phone and apps updated",
-    "tip": "Software updates fix security holes that attackers actively try to use. Install system and browser updates promptly."
-  },
-  {
-    "title": "Check UPI collect requests carefully",
-    "tip": "You never need to enter your UPI PIN to receive money. Entering your PIN always sends money out of your account."
+    "en": "Keep your phone and apps updated so known security flaws are patched automatically.",
+    "ta": "உங்கள் கைபேசி மற்றும் செயலிகளை எப்போதும் புதுப்பித்து வைத்திருங்கள்; இது பாதுகாப்பை அதிகரிக்கும்."
   }
 ]

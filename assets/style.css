@@ -1,5 +1,4 @@
-/* KAVAL AI — CyberGuard Dark Navy & Cyan Theme */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Tamil:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono&family=Noto+Sans+Tamil:wght@400;600&display=swap');
 
 :root {
   --kaval-bg: #0B1426;
@@ -16,80 +15,18 @@
   --risk-info: #38BDF8;
 }
 
-html, body, [class*="css"], .stApp {
-  background-color: var(--kaval-bg) !important;
-  color: var(--kaval-text) !important;
-  font-family: 'Inter', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif !important;
-}
-
-/* Match Streamlit default top toolbar strip to dark navy theme */
-header[data-testid="stHeader"] {
-  background-color: var(--kaval-bg) !important;
-  border-bottom: 1px solid rgba(34, 52, 90, 0.5) !important;
-}
-
-/* Main container width & spacing */
-.block-container {
-  max-width: 1100px !important;
-  padding-top: 1.5rem !important;
-  padding-bottom: 3rem !important;
-}
-
-/* Sidebar styling */
-[data-testid="stSidebar"] {
-  background-color: #0D182D !important;
-  border-right: 1px solid var(--kaval-border) !important;
-}
-
-[data-testid="stSidebar"] * {
+.stApp {
+  background-color: var(--kaval-bg);
   color: var(--kaval-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* Cards */
-.kaval-card {
+section[data-testid="stSidebar"] {
   background-color: var(--kaval-surface);
-  border: 1px solid var(--kaval-border);
-  border-radius: 12px;
-  padding: 18px 20px;
-  margin-bottom: 16px;
-  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+  border-right: 1px solid var(--kaval-border);
 }
 
-.kaval-card:hover {
-  border-color: rgba(34, 211, 238, 0.45);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.15), 0 8px 24px rgba(34, 211, 238, 0.06);
-}
-
-/* Hero Header */
-.kaval-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: linear-gradient(135deg, #111D33 0%, #152542 100%);
-  border: 1px solid var(--kaval-border);
-  border-radius: 12px;
-  padding: 16px 20px;
-  margin-bottom: 20px;
-}
-
-.kaval-header-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--kaval-text);
-  margin: 0;
-  line-height: 1.2;
-}
-
-.kaval-header-sub {
-  font-size: 0.9rem;
-  color: var(--kaval-cyan);
-  margin: 2px 0 0 0;
-  font-weight: 500;
-}
-
-/* Metric Cards */
-.kaval-metric {
+.kaval-card {
   background-color: var(--kaval-surface);
   border: 1px solid var(--kaval-border);
   border-radius: 12px;
@@ -97,176 +34,84 @@ header[data-testid="stHeader"] {
   margin-bottom: 12px;
 }
 
-.kaval-metric-label {
-  font-size: 0.8rem;
-  color: var(--kaval-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-weight: 600;
+.kaval-tip-card {
+  background-color: var(--kaval-surface);
+  border: 1px solid var(--kaval-border);
+  border-left: 4px solid var(--kaval-cyan);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
 }
 
-.kaval-metric-value {
-  font-size: 1.85rem;
-  font-weight: 700;
-  color: var(--kaval-text);
-  margin-top: 6px;
-  line-height: 1.1;
-}
-
-/* Risk Badges (color + icon + text for accessibility) */
 .kaval-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
   border-radius: 9999px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.3px;
 }
 
 .kaval-badge-low {
-  background-color: rgba(34, 197, 94, 0.14);
+  background-color: rgba(34, 197, 94, 0.16);
   color: #4ADE80;
-  border-color: rgba(34, 197, 94, 0.45);
+  border: 1px solid rgba(34, 197, 94, 0.45);
 }
 
 .kaval-badge-medium {
-  background-color: rgba(245, 158, 11, 0.14);
+  background-color: rgba(245, 158, 11, 0.16);
   color: #FBBF24;
-  border-color: rgba(245, 158, 11, 0.45);
+  border: 1px solid rgba(245, 158, 11, 0.45);
 }
 
 .kaval-badge-high {
   background-color: rgba(239, 68, 68, 0.16);
   color: #F87171;
-  border-color: rgba(239, 68, 68, 0.5);
+  border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
-/* Score Bar */
-.kaval-score-track {
-  width: 100%;
-  height: 10px;
-  background-color: var(--kaval-surface-2);
+.kaval-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
   border-radius: 9999px;
-  overflow: hidden;
-  margin: 10px 0 6px 0;
-  border: 1px solid var(--kaval-border);
-}
-
-.kaval-score-fill {
-  height: 100%;
-  border-radius: 9999px;
-}
-
-/* Status Pills & Degraded Banner */
-.kaval-pill {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: 600;
-  background-color: rgba(56, 189, 248, 0.12);
-  color: var(--risk-info);
-  border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
-.kaval-disclaimer {
-  font-size: 0.85rem;
-  color: var(--kaval-text-muted);
-  border-left: 3px solid var(--kaval-cyan);
-  padding: 8px 12px;
-  background-color: rgba(34, 211, 238, 0.06);
-  border-radius: 0 8px 8px 0;
-  margin-top: 12px;
+.kaval-status-protected {
+  background-color: rgba(34, 197, 94, 0.15);
+  color: #4ADE80;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+
+.kaval-status-degraded {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: #FBBF24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
 .kaval-code-url {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.88rem;
-  background-color: #091120;
-  color: var(--kaval-cyan);
-  padding: 8px 12px;
-  border-radius: 8px;
+  font-size: 13px;
+  background-color: var(--kaval-surface-2);
   border: 1px solid var(--kaval-border);
+  border-radius: 8px;
+  padding: 10px 12px;
   word-break: break-all;
+  color: var(--kaval-cyan);
 }
 
-.kaval-tamil {
+.kaval-disclaimer {
+  color: var(--kaval-text-muted);
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+:lang(ta) {
   font-family: 'Noto Sans Tamil', 'Inter', sans-serif;
   line-height: 1.7;
-}
-
-/* Streamlit Buttons */
-.stButton > button {
-  background-color: var(--kaval-surface-2) !important;
-  color: var(--kaval-text) !important;
-  border: 1px solid var(--kaval-border) !important;
-  border-radius: 8px !important;
-  min-height: 44px !important;
-  font-weight: 600 !important;
-  transition: all 160ms ease-out !important;
-}
-
-.stButton > button:hover {
-  border-color: var(--kaval-cyan) !important;
-  color: var(--kaval-cyan) !important;
-}
-
-.stButton > button[kind="primary"] {
-  background: linear-gradient(135deg, #22D3EE 0%, #3B82F6 100%) !important;
-  color: #061321 !important;
-  border: none !important;
-}
-
-.stButton > button[kind="primary"]:hover {
-  opacity: 0.92 !important;
-  color: #061321 !important;
-}
-
-/* Inputs & Textareas */
-.stTextInput input,
-.stTextArea textarea,
-.stNumberInput input,
-.stDateInput input,
-.stSelectbox [data-baseweb="select"] > div {
-  background-color: var(--kaval-surface-2) !important;
-  color: var(--kaval-text) !important;
-  border: 1px solid var(--kaval-border) !important;
-  border-radius: 8px !important;
-}
-
-.stTextInput input:focus,
-.stTextArea textarea:focus {
-  border-color: var(--kaval-cyan) !important;
-  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25) !important;
-}
-
-/* Mobile responsiveness (<= 640px) */
-@media (max-width: 640px) {
-  .block-container {
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
-    padding-top: 1rem !important;
-  }
-  .kaval-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .kaval-header-title {
-    font-size: 1.3rem;
-  }
-  .kaval-metric-value {
-    font-size: 1.5rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
-  }
 }

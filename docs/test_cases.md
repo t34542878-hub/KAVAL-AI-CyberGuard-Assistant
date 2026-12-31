@@ -1,21 +1,19 @@
-# KAVAL AI — Manual Test Cases
+# KAVAL AI – Manual Test Cases
 
-Use this checklist to verify KAVAL AI end to end before submitting or presenting your project.
-
-| ID | Feature | Input / Action | Expected Output | Status |
+| ID | Feature | Input | Expected Result | Status |
 |---|---|---|---|---|
-| TC-01 | Scam Detector | `"Your account will be blocked in 24 hrs. Share OTP to verify."` | High risk badge, urgency & OTP request flagged, assessment disclaimer shown | PASS (automated: High, 73/100) |
-| TC-02 | Scam Detector | `"Your parcel is out for delivery today."` | Low risk badge, no major scam indicators flagged | PASS (automated: Low, 0/100) |
-| TC-03 | URL Checker | `http://192.168.1.5/login` | Medium or High risk, raw IP address flagged, never opens URL | PASS (automated: Medium, 58/100) |
-| TC-04 | URL Checker | `https://paypal-secure-login.xyz` | High risk, brand lookalike (`paypal`) and suspicious TLD (`.xyz`) flagged | PASS (automated: High, 72/100) |
-| TC-05 | Privacy Guard | User enters a 16-digit card number (`4532 1111 2222 3333`) | Input blocked, warning displayed, value redacted before saving or AI call | PASS (automated: `[REDACTED-CARD]`) |
-| TC-06 | AutoPay Protection | Yearly ₹999 subscription, trial ends in 2 days | Yearly cost ₹999.00 calculated and High trial alert displayed | PASS (automated: ₹999.0, alert shown) |
-| TC-07 | App Permissions | App `"Bright Flashlight"` requesting `Contacts` and `Microphone` | Medium or High risk, mismatch explained clearly | PASS (automated: High, 86/100) |
-| TC-08 | Voice Assistant | Record a short Tamil question via microphone | Tamil transcript displayed for user confirmation before sending | MANUAL (requires real microphone + internet) |
-| TC-09 | Voice Assistant | Submit a silent audio recording | Friendly `"No speech detected"` message shown without crashing | MANUAL (requires real microphone input) |
-| TC-10 | Language Switching | Switch reply language to Tamil and send a question | Assistant replies in Tamil script with readable `Noto Sans Tamil` font | PASS (automated text fallback in Tamil; font rendering check optional) |
-| TC-11 | Security Dashboard | Perform 5 scans across message/URL/permission pages | Metrics, bar/line charts, and filterable history table update accurately | PASS (automated: 5 scans, 2 high risk) |
-| TC-12 | Offline / Degraded Mode | Run without API keys in `.env` | App starts cleanly, shows degraded-mode notice, uses local rules | PASS (automated: API status all False, smoke test HTTP 200) |
-| TC-13 | Privacy Consent Gate | Click **Decline** on the first-launch privacy notice | Analysis features stay locked until user clicks **I understand and accept** | PASS (automated consent flag logic) |
-| TC-14 | Clear All Data | In Settings & Privacy, check confirm box and click **Clear all data** | All SQLite tables emptied and privacy consent reset | PASS (automated: tables & consent cleared) |
-| TC-15 | Mobile Layout | Open app in browser DevTools at `375px` viewport width | Columns stack vertically, cards remain readable, all buttons reachable | MANUAL (requires visual browser check at 375px) |
+| TC-01 | Scam Detector | "Your account will be blocked in 24 hrs. Share OTP to verify." | High risk, OTP request flagged, OTP not stored | Pending |
+| TC-02 | Scam Detector | "Your parcel is out for delivery today." | Low risk | Pending |
+| TC-03 | URL Checker | `http://192.168.1.5/login` | High or Medium risk, IP address flagged | Pending |
+| TC-04 | URL Checker | `https://paypal-secure-login.xyz` | High risk, brand lookalike and suspicious TLD flagged | Pending |
+| TC-05 | Privacy | User types a 16-digit card number | Input blocked, warning shown, value redacted | Pending |
+| TC-06 | AutoPay | Yearly ₹999, trial ends in 2 days | Trial alert shown | Pending |
+| TC-07 | Permissions | Flashlight app requests contacts and microphone | Medium or High risk, mismatch explained | Pending |
+| TC-08 | Voice | Tamil speech input | Transcript shown in Tamil for confirmation | Pending |
+| TC-09 | Voice | Silent recording | Friendly "no speech detected" message | Pending |
+| TC-10 | Language | Switch to Tamil and ask a question | Reply in Tamil | Pending |
+| TC-11 | Dashboard | After 5 scans | Metrics and history update correctly | Pending |
+| TC-12 | Offline mode | No API keys set | App runs, shows degraded-mode notice, uses local rules | Pending |
+| TC-13 | Consent | Deny privacy notice | Analysis features stay locked | Pending |
+| TC-14 | Clear data | Click clear data, then confirm `DELETE` | All tables emptied, consent reset | Pending |
+| TC-15 | Mobile layout | Open on a 375px-wide viewport | Layout stacks, all buttons reachable | Pending |

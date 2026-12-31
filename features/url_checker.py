@@ -1,350 +1,268 @@
-"""URL Checker: local heuristic engine + optional Safe Browsing & VirusTotal APIs.
-
-Never opens or fetches the submitted URL. Only analyzes the URL string and
-reputation API responses.
-"""
+"""URL analysis and reputation lookup without ever visiting the target link."""
 
 from __future__ import annotations
 
 import base64
-import difflib
+import html
 import ipaddress
 import re
-from typing import Any
+from dataclasses import dataclass
+from difflib import SequenceMatcher
 from urllib.parse import urlparse
 
 import requests
 import streamlit as st
 
 from config import (
+    DISCLAIMER_TEXT,
     KNOWN_BRANDS,
-    REQUEST_TIMEOUT_SECONDS,
-    RISK_DISCLAIMER,
+    NETWORK_TIMEOUT_SECONDS,
     SAFE_BROWSING_API_KEY,
     SUSPICIOUS_TLDS,
     URL_SHORTENERS,
     VIRUSTOTAL_API_KEY,
-    setup_logging,
+    get_logger,
 )
-from core.database import add_scan_history
-from core.privacy_guard import redact_preview, scan_sensitive_data
-from core.risk_scoring import (
-    clamp_score,
-    render_risk_badge_html,
-    render_score_bar_html,
-    score_to_risk_level,
-)
+from core.database import add_scan
+from core.privacy_guard import make_safe_preview
+from core.risk_scoring import score_to_risk_level
 
-logger = setup_logging()
+logger = get_logger(__name__)
 
-_LOOKALIKE_CHAR_PATTERN = re.compile(r"[^\x00-\x7F]")
+
+@dataclass
+class UrlAnalysisResult:
+    """Structured result of a URL safety check."""
+
+    normalized_url: str
+    score: int
+    risk_level: str
+    reasons: list[str]
+    recommendation: str
+    reputation_checked: bool
 
 
 def normalize_url(raw_url: str) -> str:
-    """Trim whitespace and prepend http:// if no scheme is provided."""
-    url = (raw_url or "").strip()
-    if not url:
+    """Add https:// if scheme is missing so urlparse can inspect the host."""
+    cleaned = raw_url.strip()
+    if not cleaned:
         return ""
-    if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
-        return f"http://{url}"
-    return url
+    if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", cleaned):
+        return f"https://{cleaned}"
+    return cleaned
 
 
-def _is_ip_address(hostname: str) -> bool:
-    """Return True when the hostname is a raw IPv4 or IPv6 address."""
+def _is_ip_address(host: str) -> bool:
     try:
-        ipaddress.ip_address(hostname.strip("[]"))
+        ipaddress.ip_address(host)
         return True
     except ValueError:
         return False
 
 
-def _check_brand_lookalike(hostname: str) -> str | None:
-    """Detect domains that imitate known brands using substring or typo checks."""
-    host = hostname.lower().removeprefix("www.")
-    labels = [part for part in host.split(".") if part]
-    if len(labels) < 2:
-        return None
-    registrable = labels[-2]
-    full_without_tld = ".".join(labels[:-1])
-
-    for brand in KNOWN_BRANDS:
-        # Exact official brand domain (e.g. google.com or www.google.co.in)
-        if registrable == brand and len(labels) <= 3:
+def _brand_lookalike_reason(host: str) -> str | None:
+    """Detect domains that imitate a known brand without being its official domain."""
+    host_lower = host.lower()
+    for brand, official in KNOWN_BRANDS.items():
+        if host_lower == official or host_lower.endswith(f".{official}"):
             continue
-        # Brand name stuffed into a hyphenated or subdomain lookalike
-        if brand in full_without_tld and registrable != brand:
-            return (
-                f"Contains brand name '{brand}' inside an unexpected domain ({host})."
-            )
-        # Typo-squatting similarity (e.g. paypa1, g00gle, amaz0n)
-        normalized = (
-            registrable.replace("0", "o")
-            .replace("1", "l")
-            .replace("3", "e")
-            .replace("5", "s")
-        )
-        ratio = difflib.SequenceMatcher(None, normalized, brand).ratio()
-        if ratio >= 0.8 and registrable != brand and len(registrable) >= 4:
-            return f"Domain '{registrable}' looks very similar to '{brand}' (possible typo-squat)."
+        if brand in host_lower:
+            return f"Imitates a well-known brand ('{brand}') instead of {official}."
+        domain_root = host_lower.split(".")[0]
+        if len(domain_root) >= 4 and SequenceMatcher(None, domain_root, brand).ratio() >= 0.82:
+            return f"Domain '{domain_root}' looks similar to '{brand}' ({official})."
     return None
 
 
-def analyze_url_heuristics(raw_url: str) -> dict[str, Any]:
-    """Run local URL safety heuristics without making any network requests."""
-    normalized = normalize_url(raw_url)
-    if not normalized:
-        return {
-            "url": "",
-            "score": 0,
-            "risk_level": "Low",
-            "reasons": [],
-            "recommendation": "",
-        }
-
-    parsed = urlparse(normalized)
-    hostname = (parsed.hostname or "").lower()
-    had_scheme = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", raw_url.strip()))
-
-    score = 0
-    reasons: list[str] = []
-
-    if parsed.scheme.lower() == "http" and had_scheme:
-        score += 18
-        reasons.append("Uses unencrypted HTTP instead of HTTPS.")
-    elif not had_scheme:
-        score += 8
-        reasons.append(
-            "No HTTPS scheme provided; verify the link starts with https://."
-        )
-
-    if _is_ip_address(hostname):
-        score += 40
-        reasons.append("Uses a raw IP address instead of a normal domain name.")
-
-    if hostname in URL_SHORTENERS or any(
-        hostname.endswith(f".{s}") for s in URL_SHORTENERS
-    ):
-        score += 30
-        reasons.append("Uses a URL shortener that hides the true destination.")
-
-    if "@" in raw_url:
-        score += 45
-        reasons.append("Contains '@', a common trick to disguise the real website.")
-
-    hyphens = hostname.count("-")
-    if hyphens >= 3:
-        score += 18
-        reasons.append(f"Excessive hyphens ({hyphens}) in the domain name.")
-
-    subdomains = hostname.split(".")
-    if len(subdomains) >= 5:
-        score += 18
-        reasons.append(
-            "Unusually many subdomains, often used to hide phishing domains."
-        )
-
-    tld = subdomains[-1] if subdomains else ""
-    if tld in SUSPICIOUS_TLDS:
-        score += 30
-        reasons.append(f"Uses a high-risk top-level domain (.{tld}).")
-
-    if "xn--" in hostname or _LOOKALIKE_CHAR_PATTERN.search(hostname):
-        score += 38
-        reasons.append("Contains punycode or non-ASCII lookalike characters.")
-
-    brand_warning = _check_brand_lookalike(hostname)
-    if brand_warning:
-        score += 42
-        reasons.append(brand_warning)
-
-    final_score = clamp_score(score)
-    risk_level = score_to_risk_level(final_score)
-    if not reasons:
-        reasons.append("No common suspicious URL patterns detected locally.")
-
-    return {
-        "url": normalized,
-        "hostname": hostname,
-        "score": final_score,
-        "risk_level": risk_level,
-        "reasons": reasons,
-        "recommendation": _recommendation_for_level(risk_level),
-    }
-
-
-def _recommendation_for_level(risk_level: str) -> str:
-    """Return calm, action-oriented guidance for opening a URL."""
-    if risk_level == "High":
-        return (
-            "Do not open this link. It shows strong signs of being unsafe or deceptive."
-        )
-    if risk_level == "Medium":
-        return "Use caution. Only open this link if you directly trust the sender and verify the domain."
-    return "Looks relatively low risk based on our checks, but always verify the website before entering personal details."
-
-
-def check_google_safe_browsing(url: str) -> tuple[list[str], str | None]:
-    """Query Google Safe Browsing API v4. Returns (threats, error_note)."""
+def _check_safe_browsing(url: str) -> tuple[bool, str | None]:
+    """Query Google Safe Browsing v4 if API key is configured."""
     if not SAFE_BROWSING_API_KEY:
-        return [], None
+        return False, None
     endpoint = (
-        "https://safebrowsing.googleapis.com/v4/threatMatches:find"
+        f"https://safebrowsing.googleapis.com/v4/threatMatches:find"
         f"?key={SAFE_BROWSING_API_KEY}"
     )
     payload = {
-        "client": {"clientId": "kaval-ai", "clientVersion": "1.0.0"},
+        "client": {"clientId": "kaval-ai", "clientVersion": "1.0"},
         "threatInfo": {
-            "threatTypes": [
-                "MALWARE",
-                "SOCIAL_ENGINEERING",
-                "UNWANTED_SOFTWARE",
-                "POTENTIALLY_HARMFUL_APPLICATION",
-            ],
+            "threatTypes": ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"],
             "platformTypes": ["ANY_PLATFORM"],
             "threatEntryTypes": ["URL"],
             "threatEntries": [{"url": url}],
         },
     }
     try:
-        resp = requests.post(endpoint, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
-        if resp.status_code == 429:
-            return [], "Safe Browsing rate limit reached; showing local check."
-        resp.raise_for_status()
-        matches = resp.json().get("matches", [])
-        threats = [
-            f"Safe Browsing flagged: {m.get('threatType', 'THREAT')}" for m in matches
-        ]
-        return threats, None
+        resp = requests.post(endpoint, json=payload, timeout=NETWORK_TIMEOUT_SECONDS)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("matches"):
+                return True, "Flagged as a threat by Google Safe Browsing."
+            return True, None
     except requests.RequestException as exc:
         logger.warning("Safe Browsing lookup failed: %s", type(exc).__name__)
-        return [], "Safe Browsing check unavailable right now."
+    return False, None
 
 
-def check_virustotal(url: str) -> tuple[list[str], str | None]:
-    """Query VirusTotal v3 URL report. Returns (flags, error_note)."""
+def _check_virustotal(url: str) -> tuple[bool, str | None]:
+    """Query VirusTotal URL report if API key is configured."""
     if not VIRUSTOTAL_API_KEY:
-        return [], None
+        return False, None
     url_id = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii").rstrip("=")
     endpoint = f"https://www.virustotal.com/api/v3/urls/{url_id}"
     headers = {"x-apikey": VIRUSTOTAL_API_KEY}
     try:
-        resp = requests.get(endpoint, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
-        if resp.status_code == 404:
-            return [], "URL has no prior report in VirusTotal."
-        if resp.status_code == 429:
-            return [], "VirusTotal rate limit reached; showing local check."
-        resp.raise_for_status()
-        stats = (
-            resp.json()
-            .get("data", {})
-            .get("attributes", {})
-            .get("last_analysis_stats", {})
-        )
-        malicious = int(stats.get("malicious", 0))
-        suspicious = int(stats.get("suspicious", 0))
-        flags: list[str] = []
-        if malicious > 0:
-            flags.append(
-                f"VirusTotal: {malicious} security vendor(s) flagged this URL as malicious."
+        resp = requests.get(endpoint, headers=headers, timeout=NETWORK_TIMEOUT_SECONDS)
+        if resp.status_code == 200:
+            stats = (
+                resp.json()
+                .get("data", {})
+                .get("attributes", {})
+                .get("last_analysis_stats", {})
             )
-        if suspicious > 0:
-            flags.append(
-                f"VirusTotal: {suspicious} vendor(s) marked this URL as suspicious."
-            )
-        return flags, None
+            malicious = int(stats.get("malicious", 0))
+            suspicious = int(stats.get("suspicious", 0))
+            if malicious > 0 or suspicious > 0:
+                return True, f"Flagged by VirusTotal ({malicious} malicious, {suspicious} suspicious)."
+            return True, None
     except requests.RequestException as exc:
         logger.warning("VirusTotal lookup failed: %s", type(exc).__name__)
-        return [], "VirusTotal check unavailable right now."
+    return False, None
 
 
-def analyze_url(raw_url: str, use_apis: bool = True) -> dict[str, Any]:
-    """Run local URL heuristics and optional reputation APIs."""
-    result = analyze_url_heuristics(raw_url)
-    notes: list[str] = []
-    if not result["url"]:
-        return result
+def analyze_url(raw_url: str, check_reputation: bool = True) -> UrlAnalysisResult:
+    """Analyze a URL using local heuristics and optional reputation APIs."""
+    normalized = normalize_url(raw_url)
+    parsed = urlparse(normalized)
+    host = (parsed.hostname or "").lower()
 
-    if use_apis:
-        gsb_flags, gsb_note = check_google_safe_browsing(result["url"])
-        vt_flags, vt_note = check_virustotal(result["url"])
-        if gsb_note:
-            notes.append(gsb_note)
-        if vt_note:
-            notes.append(vt_note)
+    if not host or "." not in host and not _is_ip_address(host):
+        return UrlAnalysisResult(
+            normalized_url=normalized,
+            score=0,
+            risk_level="Low",
+            reasons=["Please enter a valid web address (for example, https://example.com)."],
+            recommendation="Check the web address format and try again.",
+            reputation_checked=False,
+        )
 
-        api_flags = gsb_flags + vt_flags
-        if api_flags:
-            result["score"] = clamp_score(max(result["score"] + 45, 75))
-            result["reasons"] = api_flags + [
-                r for r in result["reasons"] if "No common suspicious" not in r
-            ]
-            result["risk_level"] = score_to_risk_level(result["score"])
-            result["recommendation"] = _recommendation_for_level(result["risk_level"])
+    score = 0
+    reasons: list[str] = []
 
-    result["api_notes"] = notes
-    return result
+    if parsed.scheme.lower() != "https" and not raw_url.strip().startswith("https://"):
+        if raw_url.strip().lower().startswith("http://"):
+            score += 15
+            reasons.append("Uses unencrypted HTTP instead of HTTPS.")
+
+    if _is_ip_address(host):
+        score += 40
+        reasons.append("Uses a raw IP address instead of a domain name.")
+
+    if host in URL_SHORTENERS:
+        score += 35
+        reasons.append(f"Uses a URL shortener ({host}) that hides the final destination.")
+
+    if "@" in raw_url:
+        score += 30
+        reasons.append("Contains '@' symbol, which can obscure the real destination.")
+
+    if host.count("-") >= 3 or host.count(".") >= 4:
+        score += 15
+        reasons.append("Contains excessive hyphens or subdomains.")
+
+    for tld in SUSPICIOUS_TLDS:
+        if host.endswith(tld):
+            score += 30
+            reasons.append(f"Uses a high-risk top-level domain ({tld}).")
+            break
+
+    if "xn--" in host or any(ord(ch) > 127 for ch in host):
+        score += 40
+        reasons.append("Contains Punycode or non-ASCII lookalike characters.")
+
+    brand_reason = _brand_lookalike_reason(host)
+    if brand_reason:
+        score += 45
+        reasons.append(brand_reason)
+
+    reputation_checked = False
+    if check_reputation:
+        sb_ok, sb_hit = _check_safe_browsing(normalized)
+        vt_ok, vt_hit = _check_virustotal(normalized)
+        reputation_checked = sb_ok or vt_ok
+        if sb_hit:
+            score = 100
+            reasons.insert(0, sb_hit)
+        if vt_hit:
+            score = 100
+            reasons.insert(0, vt_hit)
+
+    score = min(100, score)
+    risk_level = score_to_risk_level(score)
+
+    if risk_level == "High":
+        recommendation = "Do not open this link or enter any personal or payment details."
+    elif risk_level == "Medium":
+        recommendation = "Be careful. Verify this link through the official website or app first."
+    else:
+        recommendation = "No strong warning signs found locally, but always double-check before logging in."
+
+    if not reasons:
+        reasons.append("No common phishing URL patterns detected.")
+
+    return UrlAnalysisResult(
+        normalized_url=normalized,
+        score=score,
+        risk_level=risk_level,
+        reasons=reasons,
+        recommendation=recommendation,
+        reputation_checked=reputation_checked,
+    )
 
 
 def render_url_checker() -> None:
-    """Render the Streamlit UI for the URL Checker page."""
-    st.subheader("🔗 URL Checker")
-    st.write(
-        "Paste a suspicious link below. KAVAL AI inspects the link text and reputation "
-        "data without ever opening or visiting the website."
+    """Render the URL Checker Streamlit page."""
+    st.markdown("## URL Checker")
+    st.caption("Inspect any website link safely before opening it. KAVAL never visits the link.")
+
+    url_input = st.text_input(
+        "Website link",
+        placeholder="https://example.com/login",
     )
 
-    if not SAFE_BROWSING_API_KEY and not VIRUSTOTAL_API_KEY:
-        st.info(
-            "Running in **local heuristic mode** (no Safe Browsing or VirusTotal API key set). "
-            "Common phishing tricks are still checked automatically."
-        )
-
-    raw_url = st.text_input(
-        "Enter URL to inspect",
-        placeholder="e.g., https://paypal-secure-login.xyz or http://192.168.1.5/login",
-    )
-
-    if st.button("Check link", type="primary", use_container_width=True):
-        if not raw_url.strip():
-            st.warning("Please enter a URL to check.")
+    if st.button("Check link", type="primary"):
+        if not url_input.strip():
+            st.warning("Please enter a website link to check.")
             return
 
-        privacy = scan_sensitive_data(raw_url)
-        if privacy.has_sensitive_data:
-            st.error(privacy.warning_message)
-            st.caption(f"Redacted input: `{privacy.redacted_text}`")
-            return
-
-        with st.spinner("Analyzing link safely..."):
-            result = analyze_url(raw_url, use_apis=True)
-
-        add_scan_history(
+        result = analyze_url(url_input, check_reputation=True)
+        add_scan(
             scan_type="url",
-            input_preview=redact_preview(result["url"]),
-            risk_level=result["risk_level"],
-            score=result["score"],
-            reasons=result["reasons"],
+            input_preview=make_safe_preview(result.normalized_url),
+            risk_level=result.risk_level,
+            score=result.score,
+            reasons=result.reasons,
         )
 
+        badge_cls = f"kaval-badge-{result.risk_level.lower()}"
+        icon = {"Low": "✔", "Medium": "⚠", "High": "✖"}[result.risk_level]
         st.markdown(
             f'<div class="kaval-card">'
-            f'{render_risk_badge_html(result["risk_level"], result["score"])}'
-            f'{render_score_bar_html(result["score"], result["risk_level"])}'
-            f'<div class="kaval-code-url">{result["url"]}</div>'
-            f'<p style="margin-top:12px;"><strong>Safe to open?</strong> {result["recommendation"]}</p>'
-            f"</div>",
+            f'<span class="kaval-badge {badge_cls}">{icon} {result.risk_level.upper()} RISK</span>'
+            f' &nbsp; <strong>Score: {result.score} / 100</strong>'
+            f'<p style="margin-top:12px;"><strong>Safe to open?</strong> {html.escape(result.recommendation)}</p>'
+            f'</div>',
             unsafe_allow_html=True,
         )
 
-        st.markdown("**Findings**")
-        for reason in result["reasons"]:
-            st.write(f"- {reason}")
-
-        for note in result.get("api_notes", []):
-            st.caption(f"ℹ️ {note}")
+        st.markdown("**Why this rating:**")
+        for reason in result.reasons:
+            st.markdown(f"- {reason}")
 
         st.markdown(
-            f'<div class="kaval-disclaimer">{RISK_DISCLAIMER}</div>',
+            f'<div class="kaval-code-url">{html.escape(result.normalized_url)}</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<p class="kaval-disclaimer">{DISCLAIMER_TEXT}</p>',
             unsafe_allow_html=True,
         )

@@ -1,18 +1,18 @@
-"""KAVAL AI – CyberGuard AI: Streamlit entry point and navigation shell."""
+"""KAVAL AI - CyberGuard AI Streamlit entry point."""
 
 from __future__ import annotations
-
-import base64
 
 import streamlit as st
 
 from config import (
     APP_NAME,
     APP_SUBTITLE,
-    APP_TAGLINE,
-    LOGO_PATH,
-    STYLE_PATH,
-    get_api_status,
+    ASSETS_DIR,
+    GEMINI_API_KEY,
+    SAFE_BROWSING_API_KEY,
+    TAGLINE,
+    VIRUSTOTAL_API_KEY,
+    is_degraded_mode,
 )
 from core.database import clear_all_data, get_setting, init_db, set_setting
 from features.autopay_protection import render_autopay_protection
@@ -29,161 +29,134 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+init_db()
 
-def _load_theme_css() -> None:
-    """Inject custom dark navy and cyan stylesheet from assets/style.css."""
-    try:
-        css = STYLE_PATH.read_text(encoding="utf-8")
-        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
-    except OSError:
-        pass
+css_path = ASSETS_DIR / "style.css"
+if css_path.exists():
+    st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
-def _logo_data_uri() -> str:
-    """Return base64 SVG data URI for inline rendering."""
-    try:
-        svg_bytes = LOGO_PATH.read_bytes()
-        encoded = base64.b64encode(svg_bytes).decode("ascii")
-        return f"data:image/svg+xml;base64,{encoded}"
-    except OSError:
-        return ""
+def _render_privacy_gate() -> None:
+    """Show the first-launch privacy notice until accepted."""
+    col_l, col_c, col_r = st.columns([1, 2, 1])
+    with col_c:
+        logo_path = ASSETS_DIR / "kaval_logo.svg"
+        if logo_path.exists():
+            st.markdown(
+                f'<div style="text-align:center;">{logo_path.read_text(encoding="utf-8")}</div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown(
+            f"<h1 style='text-align:center;'>{APP_NAME}</h1>"
+            f"<p style='text-align:center;color:#94A3B8;'>{TAGLINE}</p>",
+            unsafe_allow_html=True,
+        )
+        st.markdown("### Welcome to KAVAL AI")
+        st.markdown(
+            '<div class="kaval-card">🔒 We never ask for OTP, UPI PIN, CVV, or passwords.</div>'
+            '<div class="kaval-card">🙈 KAVAL never reads your SMS, email, or accounts. You paste or type what you want checked.</div>'
+            '<div class="kaval-card">🧠 Text you analyze may be sent to the AI service. You will see a preview first.</div>',
+            unsafe_allow_html=True,
+        )
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button("I understand and accept", type="primary", use_container_width=True):
+                set_setting("privacy_consent", "accepted")
+                st.rerun()
+        with b2:
+            if st.button("Not now", use_container_width=True):
+                st.info("Analysis features stay locked until you accept the privacy notice.")
 
 
-def _render_header() -> None:
-    """Display the KAVAL AI logo and tagline banner."""
-    logo_uri = _logo_data_uri()
-    logo_html = (
-        f'<img src="{logo_uri}" alt="KAVAL AI Logo" width="48" height="48" />'
-        if logo_uri
-        else "🛡️"
-    )
-    st.markdown(
-        f'<div class="kaval-header">'
-        f"{logo_html}"
-        f"<div>"
-        f'<p class="kaval-header-title">{APP_NAME} — {APP_SUBTITLE}</p>'
-        f'<p class="kaval-header-sub">{APP_TAGLINE}</p>'
-        f"</div>"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-
-
-def _render_consent_gate() -> bool:
-    """Enforce first-launch privacy notice before unlocking analysis features."""
-    if get_setting("privacy_consent_accepted") == "true":
-        return True
-
-    st.markdown(
-        '<div class="kaval-card">'
-        "<h3>Welcome to KAVAL AI — Privacy Notice</h3>"
-        "<p>Before using KAVAL AI, please review how your data is handled:</p>"
-        "<ul>"
-        "<li><strong>Manual input only:</strong> KAVAL AI never reads your SMS, emails, contacts, or device accounts.</li>"
-        "<li><strong>No secrets collected:</strong> Never enter OTPs, UPI PINs, CVVs, card numbers, or passwords. "
-        "Our Privacy Guard automatically blocks and redacts them.</li>"
-        "<li><strong>Local storage:</strong> Redacted scan previews, reminders, and chat history stay in a local SQLite database "
-        "on this machine and can be deleted anytime.</li>"
-        "<li><strong>Honest guidance:</strong> All risk results are assessments, not guarantees of safety.</li>"
-        "</ul>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+def _render_settings(language: str) -> None:
+    """Render Settings and Privacy page."""
+    st.markdown("## Settings and Privacy")
+    st.caption("Manage language, connected services, and your local data.")
 
     c1, c2 = st.columns(2)
     with c1:
-        if st.button(
-            "I understand and accept", type="primary", use_container_width=True
-        ):
-            set_setting("privacy_consent_accepted", "true")
+        st.markdown("### Language preference")
+        new_lang = st.radio(
+            "Default language",
+            ["English", "Tamil"],
+            index=0 if language == "English" else 1,
+            horizontal=True,
+        )
+        if new_lang != language:
+            set_setting("language", new_lang)
+            st.success(f"Language set to {new_lang}.")
             st.rerun()
+
+        st.markdown("### Service connections")
+        st.write(f"- Google Gemini AI: **{'Connected' if GEMINI_API_KEY else 'Not set up'}**")
+        st.write(f"- Google Safe Browsing: **{'Connected' if SAFE_BROWSING_API_KEY else 'Not set up'}**")
+        st.write(f"- VirusTotal: **{'Connected' if VIRUSTOTAL_API_KEY else 'Not set up'}**")
+
     with c2:
-        if st.button("Decline", use_container_width=True):
-            st.warning(
-                "Analysis features remain locked until you accept the privacy notice."
-            )
-    return False
-
-
-def _render_settings_page() -> None:
-    """Render Settings, API status, and Privacy / Clear Data controls."""
-    st.subheader("⚙️ Settings and Privacy")
-
-    status = get_api_status()
-    st.markdown("**Connected Service Status**")
-    st.write(
-        f"- Gemini AI: {'✅ Configured' if status['gemini'] else '⚠️ Not set (local fallback active)'}"
-    )
-    st.write(
-        f"- Google Safe Browsing: {'✅ Configured' if status['safe_browsing'] else '⚠️ Not set (local heuristics active)'}"
-    )
-    st.write(
-        f"- VirusTotal: {'✅ Configured' if status['virustotal'] else '⚠️ Not set (local heuristics active)'}"
-    )
-
-    st.divider()
-    st.markdown("**Privacy Guard & Data Control**")
-    st.write(
-        "You can erase all saved scan history, chat messages, subscriptions, "
-        "permission checks, and consent settings from the local SQLite database."
-    )
-    confirm_clear = st.checkbox(
-        "Yes, I want to permanently delete all local KAVAL AI data."
-    )
-    if st.button("Clear all data", type="secondary"):
-        if confirm_clear:
-            clear_all_data()
-            st.success("All local data and consent preferences have been cleared.")
+        st.markdown("### Privacy consent")
+        st.success("Accepted. Sensitive OTPs, PINs, CVVs, and card numbers are redacted locally.")
+        if st.button("Review privacy notice"):
+            set_setting("privacy_consent", "pending")
             st.rerun()
-        else:
-            st.warning("Please check the confirmation box first.")
+
+        st.markdown("### Danger zone")
+        st.caption("Permanently remove all saved scan history, chat messages, and subscription reminders.")
+        confirm_text = st.text_input("Type DELETE to confirm", placeholder="DELETE")
+        if st.button("Clear all data"):
+            if confirm_text.strip() == "DELETE":
+                clear_all_data()
+                st.success("All local data has been cleared.")
+                st.rerun()
+            else:
+                st.warning("Please type DELETE exactly to confirm.")
 
 
 def main() -> None:
-    """Initialize app resources and route sidebar navigation."""
-    init_db()
-    _load_theme_css()
-
-    # Sidebar branding & navigation
-    logo_uri = _logo_data_uri()
-    if logo_uri:
-        st.sidebar.markdown(
-            f'<div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">'
-            f'<img src="{logo_uri}" alt="KAVAL AI" width="36" height="36"/>'
-            f'<div><strong style="font-size:1.1rem;">{APP_NAME}</strong><br/>'
-            f'<span style="font-size:0.78rem; color:#22D3EE;">{APP_SUBTITLE}</span></div>'
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-
-    page = st.sidebar.radio(
-        "Navigate",
-        [
-            "Dashboard",
-            "Voice Assistant",
-            "Scam Detector",
-            "URL Checker",
-            "AutoPay Protection",
-            "App Permissions",
-            "Settings and Privacy",
-        ],
-    )
-
-    api_status = get_api_status()
-    if not api_status["gemini"]:
-        st.sidebar.caption(
-            "ℹ️ Offline/degraded mode: local rules active (add API keys in `.env`)."
-        )
-
-    _render_header()
-
-    if not _render_consent_gate():
+    """Main application router."""
+    if get_setting("privacy_consent", "pending") != "accepted":
+        _render_privacy_gate()
         return
 
+    language = get_setting("language", "English")
+
+    with st.sidebar:
+        logo_path = ASSETS_DIR / "kaval_logo.svg"
+        if logo_path.exists():
+            st.markdown(logo_path.read_text(encoding="utf-8"), unsafe_allow_html=True)
+        st.markdown(f"### {APP_NAME}")
+        st.caption(APP_SUBTITLE)
+
+        if is_degraded_mode():
+            st.markdown(
+                '<span class="kaval-status-pill kaval-status-degraded">⚠ Degraded mode (local rules)</span>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                '<span class="kaval-status-pill kaval-status-protected">🛡️ Protected mode</span>',
+                unsafe_allow_html=True,
+            )
+
+        page = st.radio(
+            "Navigation",
+            [
+                "Dashboard",
+                "Voice Assistant",
+                "Scam Detector",
+                "URL Checker",
+                "AutoPay Protection",
+                "App Permissions",
+                "Settings and Privacy",
+            ],
+            label_visibility="collapsed",
+        )
+        st.markdown("---")
+        st.caption(f"Language: {language} | Advisory security checks")
+
     if page == "Dashboard":
-        render_dashboard()
+        render_dashboard(language=language)
     elif page == "Voice Assistant":
-        render_voice_assistant()
+        render_voice_assistant(default_language=language)
     elif page == "Scam Detector":
         render_scam_detector()
     elif page == "URL Checker":
@@ -193,7 +166,7 @@ def main() -> None:
     elif page == "App Permissions":
         render_permission_checker()
     elif page == "Settings and Privacy":
-        _render_settings_page()
+        _render_settings(language=language)
 
 
 if __name__ == "__main__":
